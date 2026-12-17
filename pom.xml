@@ -27,7 +27,8 @@
 		<url/>
 	</scm>
 	<properties>
-		<java.version>25</java.version>
+		<!-- 21 LTS: supported by Spring Boot 4 and by Railpack/host build images -->
+		<java.version>21</java.version>
 	</properties>
 
 	<dependencies>
