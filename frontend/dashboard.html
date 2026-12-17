@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview · MailTracker</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body data-page="dashboard" data-title="Overview" data-subtitle="Email activity from your MailTracker backend">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar"></div>
+
+  <div class="app-main">
+    <header id="topbar"></header>
+
+    <main class="page" id="main">
+      <div id="alert-slot" role="alert"></div>
+
+      <section class="stat-grid" id="stats" aria-label="Key metrics">
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">Total emails</span><span class="stat-icon" data-icon="mail" data-icon-size="18"></span></div>
+          <div class="stat-value skeleton sk-line" style="height:26px;width:48%"></div>
+          <div class="stat-foot skeleton sk-line" style="height:10px;width:60%"></div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">Sent successfully</span><span class="stat-icon is-green" data-icon="send" data-icon-size="18"></span></div>
+          <div class="stat-value skeleton sk-line" style="height:26px;width:48%"></div>
+          <div class="stat-foot skeleton sk-line" style="height:10px;width:60%"></div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">Open detected</span><span class="stat-icon is-amber" data-icon="eye" data-icon-size="18"></span></div>
+          <div class="stat-value skeleton sk-line" style="height:26px;width:48%"></div>
+          <div class="stat-foot skeleton sk-line" style="height:10px;width:60%"></div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-label">Not opened</span><span class="stat-icon is-slate" data-icon="clock" data-icon-size="18"></span></div>
+          <div class="stat-value skeleton sk-line" style="height:26px;width:48%"></div>
+          <div class="stat-foot skeleton sk-line" style="height:10px;width:60%"></div>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card" aria-labelledby="recent-title">
+          <div class="card-head">
+            <h2 id="recent-title">Recent email activity</h2>
+            <span class="sub" id="recent-count"></span>
+            <div class="spacer"></div>
+            <a class="btn btn-sm btn-ghost" href="emails.html">View all <span data-icon="arrow" data-icon-size="15"></span></a>
+          </div>
+          <div id="recent">
+            <div class="sk-row"><div class="skeleton sk-line" style="width:10%;flex:none;height:34px;border-radius:50%"></div><div class="skeleton sk-line" style="width:55%"></div></div>
+            <div class="sk-row"><div class="skeleton sk-line" style="width:10%;flex:none;height:34px;border-radius:50%"></div><div class="skeleton sk-line" style="width:40%"></div></div>
+            <div class="sk-row"><div class="skeleton sk-line" style="width:10%;flex:none;height:34px;border-radius:50%"></div><div class="skeleton sk-line" style="width:48%"></div></div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="week-title">
+          <div class="card-head">
+            <h2 id="week-title">Last 7 days</h2>
+            <span class="sub">emails recorded</span>
+          </div>
+          <div class="card-body" id="chart-7">
+            <div class="skeleton sk-line" style="height:150px"></div>
+          </div>
+        </section>
+      </div>
+
+      <p class="tiny muted" style="margin-top:18px">
+        “Sent” reflects the status stored by the backend, not an SMTP delivery receipt. Open detection requires the
+        tracking APIs (Phase 6) and a publicly reachable HTTPS tracking URL.
+      </p>
+    </main>
+  </div>
+
+  <script src="js/api.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="js/dashboard.js" defer></script>
+</body>
+</html>

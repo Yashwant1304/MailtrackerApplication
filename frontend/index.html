@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MailTracker — Email insights that respect privacy</title>
+  <meta name="description" content="MailTracker web dashboard: email history, delivery status and open events from your Spring Boot backend.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body data-page="home" data-title="MailTracker" data-subtitle="Email insights for your team">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar"></div>
+
+  <div class="app-main">
+    <header id="topbar"></header>
+
+    <main class="page" id="main">
+      <section class="landing-hero">
+        <div class="landing-copy">
+          <span class="pill is-ok"><span class="dot"></span> Local workspace</span>
+          <h1>Know when your email is opened — honestly.</h1>
+          <p class="lead">
+            MailTracker records a tracking event when the tracking image is requested. That is a signal,
+            not proof of reading. The dashboard shows exactly what was observed, and nothing more.
+          </p>
+          <div class="row">
+            <a class="btn btn-primary" href="dashboard.html">
+              Open dashboard
+              <span data-icon="arrow" data-icon-size="17"></span>
+            </a>
+            <a class="btn" href="emails.html">Email history</a>
+          </div>
+          <p class="tiny muted landing-note">
+            Backend API: <code class="mono" id="landing-base">…</code>
+          </p>
+        </div>
+        <div class="landing-preview" aria-hidden="true">
+          <div class="preview-card">
+            <div class="preview-row"><span class="preview-dot is-blue"></span><span class="preview-line w-70"></span></div>
+            <div class="preview-row"><span class="preview-dot is-green"></span><span class="preview-line w-45"></span></div>
+            <div class="preview-row"><span class="preview-dot is-slate"></span><span class="preview-line w-60"></span></div>
+            <div class="preview-bars">
+              <span style="height:34%"></span><span style="height:52%"></span><span style="height:44%"></span>
+              <span style="height:70%"></span><span style="height:58%"></span><span style="height:86%"></span>
+              <span style="height:64%"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="grid-3 landing-grid">
+        <section class="card">
+          <div class="card-body">
+            <div class="feature-icon" data-icon="eye" data-icon-size="20"></div>
+            <h3>Open events, timestamped</h3>
+            <p class="muted tiny">Every request for the tracking resource is stored as a separate event, so repeat opens are visible.</p>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-body">
+            <div class="feature-icon" data-icon="shield" data-icon-size="20"></div>
+            <h3>Disclosed tracking</h3>
+            <p class="muted tiny">Recipients are informed that a tracking image is used. No passwords are collected, ever.</p>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-body">
+            <div class="feature-icon" data-icon="clock" data-icon-size="20"></div>
+            <h3>Limits are shown</h3>
+            <p class="muted tiny">Image-blocking clients and prefetching can distort results, so the UI says “Open detected”, never “Read”.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/api.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      var base = document.getElementById("landing-base");
+      if (base) base.textContent = window.MT.api.getBaseUrl();
+    });
+  </script>
+</body>
+</html>

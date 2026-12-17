@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · MailTracker</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body data-page="settings" data-title="Settings" data-subtitle="Connection, tracking and account preferences">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar"></div>
+
+  <div class="app-main">
+    <header id="topbar"></header>
+
+    <main class="page" id="main">
+      <div class="stack" style="max-width:920px">
+
+        <section class="card" aria-labelledby="backend-title">
+          <div class="card-head">
+            <h2 id="backend-title">Backend connection</h2>
+            <span class="sub">REST API used by every page</span>
+            <div class="spacer"></div>
+            <span class="pill" id="backend-pill"><span class="dot"></span><span class="pill-text">Checking…</span></span>
+          </div>
+          <div class="card-body">
+            <div class="field" style="max-width:460px">
+              <label for="base-url">API base URL</label>
+              <div class="row" style="flex-wrap:nowrap">
+                <input class="input mono" id="base-url" type="url" spellcheck="false" placeholder="http://localhost:8091">
+                <button class="btn btn-primary" id="save-url" type="button">Save</button>
+                <button class="btn" id="test-url" type="button">Test</button>
+              </div>
+              <span class="hint">Stored only in this browser (localStorage). Default: <span class="mono" id="default-url">—</span></span>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="grid-2" style="gap:12px">
+              <div class="stat-mini">
+                <span class="stat-icon" data-icon="link" data-icon-size="18"></span>
+                <div><div class="label">Status</div><div class="value" id="backend-status">Checking…</div></div>
+              </div>
+              <div class="stat-mini">
+                <span class="stat-icon" data-icon="inbox" data-icon-size="18"></span>
+                <div><div class="label">Records returned</div><div class="value" id="backend-count">—</div></div>
+              </div>
+            </div>
+            <p class="tiny muted" style="margin:12px 0 0" id="backend-detail">Not tested yet.</p>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="gmail-title">
+          <div class="card-head">
+            <h2 id="gmail-title">Gmail configuration</h2>
+            <span class="sub">SMTP / OAuth status</span>
+            <div class="spacer"></div>
+            <span class="pill is-warn" id="gmail-pill"><span class="dot"></span><span class="pill-text">Unknown</span></span>
+          </div>
+          <div class="card-body">
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Gmail SMTP credentials</h3>
+                  <p>Checked through the backend only. Credentials are never sent to, or stored by, this dashboard.</p>
+                </div>
+                <div class="setting-control"><span class="badge is-muted no-dot" id="gmail-smtp">Not verified</span></div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>OAuth for the Chrome extension</h3>
+                  <p>The extension requests the <code class="mono">gmail.send</code> scope only, with explicit consent.</p>
+                </div>
+                <div class="setting-control"><span class="badge is-muted no-dot">Extension only</span></div>
+              </div>
+            </div>
+            <div class="alert is-info" style="margin:16px 0 0">
+              <span data-icon="info" data-icon-size="18"></span>
+              <div class="alert-body">
+                <strong>Not configured yet.</strong> The backend has no <code class="mono">spring.mail.*</code> settings and no sending endpoint.
+                Until Phase 6 is implemented, <code class="mono">POST /api/emails</code> only stores a record.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="tracking-title">
+          <div class="card-head">
+            <h2 id="tracking-title">Tracking settings</h2>
+            <span class="sub">open-detection behaviour</span>
+          </div>
+          <div class="card-body">
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Record open events</h3>
+                  <p>Adds a unique tracking ID and a 1×1 tracking image to each sent email.</p>
+                </div>
+                <div class="setting-control">
+                  <button class="switch" type="button" role="switch" aria-checked="false" aria-label="Record open events" disabled></button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Public tracking base URL</h3>
+                  <p>Recipients must be able to reach this URL over HTTPS. localhost works only for your own tests.</p>
+                </div>
+                <div class="setting-control" style="width:300px">
+                  <input class="input mono" id="tracking-url" type="text" placeholder="https://track.example.com" disabled aria-label="Tracking base URL">
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="setting-info">
+                  <h3>Disclose tracking to recipients</h3>
+                  <p>Recommended. Adds a short line explaining that a tracking image is used.</p>
+                </div>
+                <div class="setting-control">
+                  <button class="switch" type="button" role="switch" aria-checked="true" aria-label="Disclose tracking" disabled></button>
+                </div>
+              </div>
+            </div>
+            <div class="alert is-warn" style="margin:16px 0 0">
+              <span data-icon="alert" data-icon-size="18"></span>
+              <div class="alert-body">
+                <strong>Unavailable until the tracking API exists.</strong>
+                The backend currently has no <code class="mono">trackingId</code>, no event table and no pixel endpoint,
+                so these controls are shown for planning and are disabled.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="account-title">
+          <div class="card-head">
+            <h2 id="account-title">Account</h2>
+            <span class="sub">placeholder — authentication is not implemented</span>
+          </div>
+          <div class="card-body">
+            <div class="profile">
+              <div class="avatar" aria-hidden="true">JW</div>
+              <div>
+                <div class="name">Local workspace</div>
+                <div class="role">Single user · no sign-in required</div>
+              </div>
+              <div class="spacer" style="margin-left:auto"></div>
+              <span class="badge is-muted no-dot">Planned</span>
+            </div>
+            <div class="divider"></div>
+            <div class="row">
+              <button class="btn btn-sm" id="clear-settings" type="button">
+                <span data-icon="refresh" data-icon-size="15"></span>
+                Reset local settings
+              </button>
+              <span class="tiny muted">Clears the saved API base URL from this browser.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="privacy-title">
+          <div class="card-head">
+            <h2 id="privacy-title">Privacy &amp; limits</h2>
+          </div>
+          <div class="card-body">
+            <p class="tiny muted" style="margin:0">
+              An “open” means the tracking resource was requested. It does not prove the recipient read the email:
+              some clients block images, cache them, or prefetch them automatically. MailTracker therefore reports
+              “Open detected”, never “Read”. No Gmail password, app password or OAuth client secret is ever stored in
+              this dashboard.
+            </p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/api.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="js/settings.js" defer></script>
+</body>
+</html>

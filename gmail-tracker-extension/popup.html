@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MailTracker for Gmail</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="pop-head">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">MailTracker</div>
+        <div class="brand-sub">Gmail add-on</div>
+      </div>
+    </div>
+    <span class="pill" id="conn-pill" title="Backend connection"><span class="dot"></span><span class="pill-text">Checking…</span></span>
+  </header>
+
+  <main class="pop-body">
+    <section class="card" id="auth-card" hidden>
+      <div class="row">
+        <div>
+          <div class="card-title">Connect your Gmail account</div>
+          <p class="note">MailTracker asks only for permission to send email as you. It never sees your password.</p>
+        </div>
+      </div>
+      <button class="btn primary" id="connect-btn" type="button">Connect Gmail</button>
+    </section>
+
+    <section class="card">
+      <div class="card-title">New tracked email</div>
+      <form id="compose" novalidate>
+        <label class="field">
+          <span>Recipient</span>
+          <input id="to" type="email" placeholder="recipient@example.com" autocomplete="off" required>
+        </label>
+        <label class="field">
+          <span>Subject</span>
+          <input id="subject" type="text" placeholder="Subject line" maxlength="200" required>
+        </label>
+        <label class="field">
+          <span>Message</span>
+          <textarea id="body" rows="5" placeholder="Write your message…" maxlength="20000" required></textarea>
+        </label>
+
+        <div class="tracking-note" id="tracking-note">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/>
+          </svg>
+          <span>Open tracking is not active yet: the backend tracking API is still missing.</span>
+        </div>
+
+        <button class="btn primary" id="send-btn" type="submit">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
+          </svg>
+          Send email
+        </button>
+        <p class="status" id="send-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="row between">
+        <div class="card-title">Recent emails</div>
+        <button class="icon-btn" id="refresh-btn" type="button" title="Refresh" aria-label="Refresh emails">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/>
+          </svg>
+        </button>
+      </div>
+      <div id="email-list" class="list"></div>
+    </section>
+
+    <section class="card subtle" id="config-card">
+      <div class="row between">
+        <div class="card-title">Backend</div>
+        <button class="link-btn" id="config-toggle" type="button">Change</button>
+      </div>
+      <div class="mono small" id="base-url-label">—</div>
+      <div class="config-form" id="config-form" hidden>
+        <input id="base-url-input" type="url" class="input" placeholder="http://localhost:8091" spellcheck="false">
+        <button class="btn small" id="save-config" type="button">Save</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pop-foot">
+    <a id="dashboard-link" href="#" target="_blank" rel="noopener">Open dashboard</a>
+    <span class="dot-sep" aria-hidden="true">·</span>
+    <a id="history-link" href="#" target="_blank" rel="noopener">Email history</a>
+    <span class="spacer"></span>
+    <button class="link-btn" id="signout-btn" type="button">Disconnect Gmail</button>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="popup.js" type="module"></script>
+</body>
+</html>
