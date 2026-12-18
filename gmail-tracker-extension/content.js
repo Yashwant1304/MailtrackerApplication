@@ -16,8 +16,17 @@
   const TRACKED_IMG_ATTR = "data-mt-tracker";
   const MAX_BODY_LENGTH = 20000;
   const recordedTokens = new Set();
+  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   let apiBaseUrl = DEFAULT_API;
+
+  function log(...args) {
+    try {
+      console.debug("[MailTracker]", ...args);
+    } catch (error) {
+      /* ignore */
+    }
+  }
 
   chrome.storage.local.get(["apiBaseUrl"]).then((stored) => {
     if (stored && stored.apiBaseUrl) {
@@ -50,27 +59,40 @@
 
   /* ------------------------------------------------------------- DOM helpers */
 
+  function isVisible(el) {
+    if (!el) return false;
+    if (el.getAttribute("aria-hidden") === "true") return false;
+    const style = window.getComputedStyle(el);
+    if (style && (style.display === "none" || style.visibility === "hidden")) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 || rect.height > 0 || el.offsetParent !== null;
+  }
+
   function findEditorIn(scope) {
     if (!scope || !scope.querySelectorAll) return null;
     const candidates = Array.from(
-      scope.querySelectorAll('div[contenteditable="true"], div[g_editable="true"]')
+      scope.querySelectorAll(
+        'div[contenteditable="true"], div[contenteditable=""], div[g_editable="true"], [role="textbox"][contenteditable="true"]'
+      )
     ).filter((el) => {
       if (el.getAttribute("aria-disabled") === "true") return false;
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 || rect.height > 0 || el.offsetParent !== null;
+      const label = (el.getAttribute("aria-label") || "").toLowerCase();
+      // Exclude non-message editors such as search / chat / recipient fields.
+      if (label.includes("search")) return false;
+      return isVisible(el);
     });
     if (!candidates.length) return null;
 
     const labelled = candidates.find((el) => {
       const label = (el.getAttribute("aria-label") || "").toLowerCase();
-      return label.includes("message body") || label === "body";
+      return label.includes("message body") || label === "body" || label.includes("message");
     });
     if (labelled) return labelled;
 
     candidates.sort((a, b) => {
       const area = (el) => {
         const r = el.getBoundingClientRect();
-        return r.width * r.height || el.innerText.length;
+        return r.width * r.height || (el.innerText || "").length;
       };
       return area(b) - area(a);
     });
@@ -79,14 +101,14 @@
 
   function findComposeFromEditor(editor) {
     const dialog = editor.closest('div[role="dialog"]');
-    if (dialog) return { dialog, editor };
+    if (dialog && findEditorIn(dialog)) return { dialog, editor };
     let el = editor.parentElement;
-    for (let depth = 0; el && depth < 12; depth++, el = el.parentElement) {
-      if (el.querySelector && el.querySelector('input[name="subject"], input[aria-label="Subject"]')) {
+    for (let depth = 0; el && depth < 14; depth++, el = el.parentElement) {
+      if (el.querySelector && el.querySelector('input[name="subject"], input[aria-label*="Subject" i], input.aoT')) {
         return { dialog: el, editor };
       }
     }
-    return { dialog: editor.parentElement || document.body, editor };
+    return { dialog: dialog || editor.parentElement || document.body, editor };
   }
 
   function findComposeFromSendButton(button) {
@@ -96,34 +118,50 @@
       if (editor) return { dialog, editor };
     }
     let el = button.parentElement;
-    for (let depth = 0; el && depth < 15; depth++, el = el.parentElement) {
+    for (let depth = 0; el && depth < 18; depth++, el = el.parentElement) {
       const editor = findEditorIn(el);
       if (editor) return { dialog: el, editor };
     }
     return null;
   }
 
+  function cleanLabel(value) {
+    return String(value || "")
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function isSendButton(button) {
-    if (!button || button.disabled) return false;
-    const label =
-      button.getAttribute("data-tooltip") ||
-      button.getAttribute("aria-label") ||
-      button.textContent ||
-      "";
-    const text = label.replace(/[\u200e\u200f\u202a-\u202e]/g, "").trim();
-    return /^send(\s|\(|$)/i.test(text);
+    if (!button) return false;
+    if (button.disabled) return false;
+    if (button.getAttribute("aria-disabled") === "true") return false;
+    // Ignore the "Schedule send" split-button arrow and hidden menu items.
+    const labels = [
+      button.getAttribute("data-tooltip"),
+      button.getAttribute("aria-label"),
+      button.getAttribute("title"),
+      button.textContent
+    ].map(cleanLabel).filter(Boolean);
+    return labels.some((label) => /^send(\s*\([^)]*\))?$/i.test(label));
   }
 
   function extractRecipient(scope) {
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
     const pick = (value) => {
       if (!value) return null;
       const text = String(value).trim().replace(/^<|>$/g, "");
-      return emailPattern.test(text) ? text : null;
+      if (EMAIL_PATTERN.test(text)) return text;
+      const match = text.match(/[^\s@<>,;:]+@[^\s@<>,;:]+\.[^\s@<>,;:]{2,}/);
+      return match ? match[0] : null;
     };
 
-    // Recipient chips in Gmail carry the address in an attribute.
-    const attrSelectors = ["[email]", "[data-hovercard-id]", "[data-hovercard-email]", "[data-email]"];
+    // Recipient chips in Gmail carry the address in an attribute or text.
+    const attrSelectors = [
+      "[email]",
+      "[data-hovercard-id]",
+      "[data-hovercard-email]",
+      "[data-email]"
+    ];
     for (const selector of attrSelectors) {
       for (const el of scope.querySelectorAll(selector)) {
         const attr =
@@ -131,30 +169,59 @@
           el.getAttribute("data-hovercard-id") ||
           el.getAttribute("data-hovercard-email") ||
           el.getAttribute("data-email");
-        const found = pick(attr);
-        if (found && found.includes("@")) return found;
+        const found = pick(attr) || pick(el.textContent);
+        if (found) return found;
       }
     }
 
-    // Fallback: To/recipient input fields (typed but not yet chipped).
+    // To / recipient input fields (typed but not yet chipped).
+    const recipientSelectors = [
+      'input[name="to"]',
+      'textarea[name="to"]',
+      'input[aria-label*="To" i]',
+      'input[aria-label*="recipient" i]',
+      'textarea[aria-label*="recipient" i]',
+      'input[aria-label*="Recipients" i]',
+      'textarea[aria-label*="Recipients" i]'
+    ];
+    for (const selector of recipientSelectors) {
+      for (const input of scope.querySelectorAll(selector)) {
+        const found = pick(input.value);
+        if (found) return found;
+      }
+    }
+
+    // Any visible input/textarea holding an email address (e.g. tokenised To field).
     for (const input of scope.querySelectorAll("input, textarea")) {
-      const hint = (
-        (input.getAttribute("aria-label") || "") + " " + (input.getAttribute("name") || "")
-      ).toLowerCase();
-      if (input.type === "hidden" && !hint.includes("to")) continue;
-      const raw = (input.value || "").split(/[,\s;]+/).map(pick).find(Boolean);
-      if (raw) return raw;
+      if (input.type === "hidden" || input.name === "subject") continue;
+      const found = pick(input.value);
+      if (found) return found;
     }
     return null;
   }
 
   function extractSubject(scope) {
-    const input =
-      scope.querySelector('input[name="subject"]') ||
-      scope.querySelector('input[aria-label="Subject"]') ||
-      scope.querySelector('input[placeholder="Subject"]');
-    const value = input && typeof input.value === "string" ? input.value.trim() : "";
-    return value || "(no subject)";
+    const selectors = [
+      'input[name="subject"]',
+      'input[aria-label="Subject"]',
+      'input[aria-label*="Subject" i]',
+      'input[placeholder*="Subject" i]',
+      "input.aoT"
+    ];
+    for (const selector of selectors) {
+      const input = scope.querySelector(selector);
+      if (input && typeof input.value === "string" && input.value.trim()) {
+        return input.value.trim();
+      }
+    }
+    const anyInput = Array.from(scope.querySelectorAll("input")).find(
+      (input) =>
+        input.type !== "hidden" &&
+        input.name !== "to" &&
+        typeof input.value === "string" &&
+        input.value.trim()
+    );
+    return (anyInput && anyInput.value.trim()) || "(no subject)";
   }
 
   function ensureTrackingPixel(editor) {
@@ -173,14 +240,46 @@
     img.setAttribute("height", "1");
     img.setAttribute("alt", "");
     img.setAttribute("style", "width:1px;height:1px;border:0;opacity:0;");
-    editor.appendChild(img);
+
+    // Prefer the editor's insert path so Gmail registers the change, then
+    // fall back to direct DOM insertion.
+    let inserted = false;
+    try {
+      editor.focus({ preventScroll: true });
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      inserted = document.execCommand("insertHTML", false, img.outerHTML);
+    } catch (error) {
+      inserted = false;
+    }
+
+    if (!inserted || !editor.querySelector('img[' + TRACKED_IMG_ATTR + '="1"]')) {
+      editor.appendChild(img);
+    }
+
+    // Let Gmail's draft/editor state observe the new node.
+    try {
+      editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertContent" }));
+      editor.dispatchEvent(new Event("change", { bubbles: true }));
+    } catch (error) {
+      /* ignore */
+    }
+
+    log("Injected tracking pixel", { token });
     return token;
   }
 
   function handleSend(dialog, editor) {
     try {
       const recipient = extractRecipient(dialog);
-      if (!recipient) return; // Gmail will not send without a recipient anyway.
+      if (!recipient) {
+        log("Send intercepted but no recipient could be read; skipping");
+        return; // Gmail will not send without a recipient anyway.
+      }
 
       const subject = extractSubject(dialog);
       const body = ((editor.innerText || "").trim() || "(sent from Gmail)").slice(0, MAX_BODY_LENGTH);
@@ -189,14 +288,22 @@
       if (!token || recordedTokens.has(token)) return;
       recordedTokens.add(token);
 
+      log("Recording Gmail-sent email", { recipient, subject, token });
+
       chrome.runtime
         .sendMessage({
           type: "RECORD_EMAIL",
           payload: { recipient, subject, body, trackingId: token }
         })
-        .catch(() => {});
+        .then((result) => {
+          log("Record response", result);
+        })
+        .catch((error) => {
+          log("Record failed", error && error.message ? error.message : String(error));
+        });
     } catch (error) {
       /* Never block Gmail sending because tracking failed. */
+      log("Tracking error", error && error.message ? error.message : String(error));
     }
   }
 
@@ -212,7 +319,11 @@
       const button = target.closest('[role="button"], button');
       if (!button || !isSendButton(button)) return;
       const compose = findComposeFromSendButton(button);
-      if (compose) handleSend(compose.dialog, compose.editor);
+      if (!compose) {
+        log("Send clicked but compose editor not found");
+        return;
+      }
+      handleSend(compose.dialog, compose.editor);
     },
     true
   );
@@ -223,7 +334,9 @@
       if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.altKey) return;
       const target = event.target;
       if (!target || typeof target.closest !== "function") return;
-      const editor = target.closest('div[contenteditable="true"], div[g_editable="true"]');
+      const editor = target.closest(
+        'div[contenteditable="true"], div[contenteditable=""], div[g_editable="true"], [role="textbox"][contenteditable="true"]'
+      );
       if (!editor) return;
       const compose = findComposeFromEditor(editor);
       handleSend(compose.dialog, compose.editor);
@@ -237,4 +350,6 @@
     }
     return false;
   });
+
+  log("content script ready");
 })();
