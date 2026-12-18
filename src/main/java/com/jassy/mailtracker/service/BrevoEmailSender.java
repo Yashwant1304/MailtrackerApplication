@@ -7,11 +7,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,13 +26,16 @@ import java.util.Map;
  * managed hosts (e.g. Railway) block outbound SMTP ports (25/465/587), while
  * HTTPS egress is allowed.
  *
- * The API key is read from configuration/environment and is never logged or
- * included in error responses.
+ * Explicit connect and response/read timeouts are configured so a stalled
+ * provider cannot hang a request indefinitely. The API key is read from
+ * configuration/environment and is never logged or included in error responses.
  */
 @Component
 public class BrevoEmailSender {
 
     private static final Logger log = LoggerFactory.getLogger(BrevoEmailSender.class);
+    private static final int DEFAULT_CONNECT_TIMEOUT_MS = 5000;
+    private static final int DEFAULT_READ_TIMEOUT_MS = 10000;
 
     private final RestClient restClient;
     private final String apiKey;
@@ -41,12 +47,28 @@ public class BrevoEmailSender {
             @Value("${mailtracker.mail.brevo.api-key:}") String apiKey,
             @Value("${mailtracker.mail.from:}") String fromAddress,
             @Value("${mailtracker.mail.from-name:MailTracker}") String fromName,
-            @Value("${mailtracker.mail.brevo.api-url:https://api.brevo.com/v3/smtp/email}") String apiUrl) {
-        this.restClient = RestClient.create();
+            @Value("${mailtracker.mail.brevo.api-url:https://api.brevo.com/v3/smtp/email}") String apiUrl,
+            @Value("${mailtracker.mail.brevo.connect-timeout-ms:5000}") int connectTimeoutMs,
+            @Value("${mailtracker.mail.brevo.read-timeout-ms:10000}") int readTimeoutMs) {
+        this.restClient = createRestClient(connectTimeoutMs, readTimeoutMs);
         this.apiKey = apiKey;
         this.fromAddress = fromAddress;
         this.fromName = fromName;
         this.apiUrl = apiUrl;
+    }
+
+    private static RestClient createRestClient(int connectTimeoutMs, int readTimeoutMs) {
+        int connectMs = connectTimeoutMs > 0 ? connectTimeoutMs : DEFAULT_CONNECT_TIMEOUT_MS;
+        int readMs = readTimeoutMs > 0 ? readTimeoutMs : DEFAULT_READ_TIMEOUT_MS;
+
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofMillis(connectMs))
+                .build();
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofMillis(readMs));
+        return RestClient.builder()
+                .requestFactory(requestFactory)
+                .build();
     }
 
     public void send(String recipient, String subject, String body) {

@@ -26,8 +26,9 @@ public class EmailSendController {
     }
 
     /**
-     * Sends a real email through Gmail SMTP and stores it only after the SMTP
-     * server accepted the message.
+     * Sends a real email through the configured provider (Gmail SMTP or Brevo).
+     * Stores SENT only after the provider accepted the message; failed provider
+     * attempts are recorded as FAILED before returning the error response.
      */
     @PostMapping("/send")
     public ResponseEntity<Email> sendEmail(@Valid @RequestBody SendEmailRequest request) {

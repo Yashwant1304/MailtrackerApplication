@@ -2,6 +2,8 @@ package com.jassy.mailtracker.exception;
 
 import com.jassy.mailtracker.dto.ApiError;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -12,14 +14,15 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Turns exceptions raised by the new sending endpoint into clean JSON errors.
- * Handlers are intentionally specific so existing endpoints keep their
- * previous behaviour. No handler echoes credentials or raw exception traces.
+ * Turns exceptions raised by controllers into clean JSON errors. Handlers are
+ * intentionally specific so existing endpoints keep their previous behavior.
+ * No handler echoes credentials or raw exception traces.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -36,6 +39,27 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity.badRequest()
                 .body(ApiError.validation(request.getRequestURI(), fields));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex,
+                                                              HttpServletRequest request) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+            String path = violation.getPropertyPath().toString();
+            String field = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
+            String message = violation.getMessage() == null ? "invalid value" : violation.getMessage();
+            fields.merge(field, message, (a, b) -> a + "; " + b);
+        }
+        return ResponseEntity.badRequest()
+                .body(ApiError.validation(request.getRequestURI(), fields));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiError> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
+                                                       HttpServletRequest request) {
+        String name = ex.getName() == null ? "parameter" : ex.getName();
+        return badRequest(request, "Invalid value for '" + name + "'.");
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -58,7 +82,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(EmailPersistenceException.class)
     public ResponseEntity<ApiError> handlePersistence(EmailPersistenceException ex,
                                                       HttpServletRequest request) {
-        log.error("Email saved after SMTP acceptance failed: persistence error");
+        log.error("Email provider accepted the message but persisting the email record failed");
         return error(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), request);
     }
 

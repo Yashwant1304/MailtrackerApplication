@@ -10,7 +10,6 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataAccessException;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -21,14 +20,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 /**
- * Sends a real email through the configured SMTP server (Gmail by default).
+ * Sends a real email through the configured provider (SMTP/Gmail by default,
+ * or Brevo when {@code mailtracker.mail.provider=brevo}).
  *
  * Order of operations is deliberate:
- *   1. fail fast when SMTP is not configured (nothing is stored),
- *   2. submit the message to SMTP,
- *   3. only after SMTP accepts it, persist the record with status SENT.
+ *   1. fail fast when the provider is not configured (nothing is stored),
+ *   2. submit the message to the provider,
+ *   3. persist SENT only after the provider accepts it, or persist FAILED
+ *      when an actual send attempt is rejected/fails.
  *
- * "SENT" therefore means the SMTP server accepted the message for delivery.
+ * "SENT" means the configured provider accepted the message for delivery.
  * It is not a guarantee that the recipient received or read it.
  *
  * Credentials are read from configuration/environment and are never logged or
@@ -65,40 +66,61 @@ public class EmailSendingService {
     }
 
     /**
-     * Sends the email and stores it on success.
+     * Sends the email and stores the outcome.
      *
-     * @throws EmailNotConfiguredException when SMTP credentials are missing
-     * @throws EmailSendException          when SMTP rejects the message
-     * @throws EmailPersistenceException   when SMTP accepted it but saving failed
+     * <p>On success the record is stored as SENT. On a provider send failure the
+     * attempt is stored as FAILED (best effort, without masking the original
+     * failure) and the provider exception is rethrown with the existing 502
+     * contract.</p>
+     *
+     * @throws EmailNotConfiguredException when provider credentials are missing
+     * @throws EmailSendException          when the provider rejects or fails the message
+     * @throws EmailPersistenceException   when the provider accepted it but saving failed
      */
     public Email sendAndSave(SendEmailRequest request) {
         String recipient = request.recipient().trim();
         String subject = request.subject().trim();
         String body = request.body();
 
-        if (usesBrevo()) {
-            brevoEmailSender.send(recipient, subject, body);
-        } else {
-            requireConfigured();
-            submitToSmtp(recipient, subject, body);
+        try {
+            if (usesBrevo()) {
+                brevoEmailSender.send(recipient, subject, body);
+            } else {
+                requireConfigured();
+                submitToSmtp(recipient, subject, body);
+            }
+        } catch (EmailSendException ex) {
+            persistFailedAttempt(recipient, subject, body);
+            throw ex;
         }
 
-        Email email = new Email();
-        email.setRecipient(recipient);
-        email.setSubject(subject);
-        email.setBody(body);
-
         try {
-            // Existing behaviour: sets sentAt = now() and status = "SENT".
-            return emailService.saveEmail(email);
-        } catch (DataAccessException ex) {
+            return emailService.saveSentEmail(recipient, subject, body);
+        } catch (RuntimeException ex) {
             log.error("Email provider accepted the message but persisting the email record failed");
-            throw new EmailPersistenceException(ex);
+            throw new EmailPersistenceException(providerDisplayName(), ex);
+        }
+    }
+
+    /**
+     * Best-effort recording of a failed send attempt. A persistence problem
+     * here must not hide the original provider error.
+     */
+    private void persistFailedAttempt(String recipient, String subject, String body) {
+        try {
+            emailService.saveFailedEmail(recipient, subject, body);
+        } catch (RuntimeException ex) {
+            log.error("Could not persist FAILED email record after send failure ({})",
+                    ex.getClass().getSimpleName());
         }
     }
 
     private boolean usesBrevo() {
         return "brevo".equalsIgnoreCase(provider);
+    }
+
+    private String providerDisplayName() {
+        return usesBrevo() ? "Brevo" : "the SMTP server";
     }
 
     private void requireConfigured() {

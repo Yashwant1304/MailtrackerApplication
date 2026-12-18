@@ -1,8 +1,9 @@
-
 package com.jassy.mailtracker.controller;
 
+import com.jassy.mailtracker.dto.SaveEmailRequest;
 import com.jassy.mailtracker.entity.Email;
 import com.jassy.mailtracker.service.EmailService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,10 +19,10 @@ public class EmailController {
         this.emailService = emailService;
     }
 
-    // Save email
+    // Save email without sending it through the backend
     @PostMapping
-    public ResponseEntity<Email> saveEmail(@RequestBody Email email) {
-        return ResponseEntity.ok(emailService.saveEmail(email));
+    public ResponseEntity<Email> saveEmail(@Valid @RequestBody SaveEmailRequest request) {
+        return ResponseEntity.ok(emailService.recordEmail(request));
     }
 
     // Get all emails
