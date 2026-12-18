@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,6 +54,32 @@ class TrackingControllerTest {
                 .andExpect(header().string(HttpHeaders.PRAGMA, "no-cache"));
 
         verify(trackingService).recordOpen(token, "TestAgent");
+    }
+
+    @Test
+    void trackingPixelIgnoresLoaderFromGmailWebUi() throws Exception {
+        String token = "abcdef1234567890";
+
+        mockMvc.perform(get("/api/track/open/" + token + ".png")
+                        .header(HttpHeaders.USER_AGENT, "Mozilla/5.0 Chrome/159")
+                        .header(HttpHeaders.REFERER, "https://mail.google.com/"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"));
+
+        verify(trackingService, never()).recordOpen(token, "Mozilla/5.0 Chrome/159");
+    }
+
+    @Test
+    void trackingPixelStillRecordsForOtherReferers() throws Exception {
+        String token = "abcdef1234567890";
+        when(trackingService.recordOpen(token, "GmailProxy")).thenReturn(true);
+
+        mockMvc.perform(get("/api/track/open/" + token + ".png")
+                        .header(HttpHeaders.USER_AGENT, "GmailProxy")
+                        .header(HttpHeaders.REFERER, "https://outlook.office.com/"))
+                .andExpect(status().isOk());
+
+        verify(trackingService).recordOpen(token, "GmailProxy");
     }
 
     @Test

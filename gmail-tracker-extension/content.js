@@ -240,6 +240,9 @@
     img.setAttribute("height", "1");
     img.setAttribute("alt", "");
     img.setAttribute("style", "width:1px;height:1px;border:0;opacity:0;");
+    // Always identify Gmail web-page loads via Referer so the backend can
+    // ignore the sender's own compose/sent view prefetching the pixel.
+    img.setAttribute("referrerpolicy", "origin");
 
     // Prefer the editor's insert path so Gmail registers the change, then
     // fall back to direct DOM insertion.

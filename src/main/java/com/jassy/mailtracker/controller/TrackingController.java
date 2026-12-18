@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
 import java.util.Base64;
+import java.util.Locale;
 
 /**
  * Public tracking pixel. Returns a 1x1 transparent PNG for every request so
@@ -37,9 +39,18 @@ public class TrackingController {
 
     @GetMapping("/open/{trackingId}.png")
     public ResponseEntity<byte[]> open(@PathVariable String trackingId,
-                                       @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+                                       @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent,
+                                       @RequestHeader(value = HttpHeaders.REFERER, required = false) String referer) {
         try {
-            trackingService.recordOpen(trackingId, userAgent);
+            // The extension inserts the pixel into the Gmail compose DOM right
+            // before sending. The sender's own Gmail page loads that image as
+            // soon as it is inserted, which would otherwise be recorded as an
+            // immediate self-open before the recipient ever sees the message.
+            if (isGmailWebPageRequest(referer)) {
+                log.debug("Ignoring tracking request loaded by the Gmail web UI");
+            } else {
+                trackingService.recordOpen(trackingId, userAgent);
+            }
         } catch (RuntimeException ex) {
             // Tracking must never break message rendering for the recipient.
             log.warn("Could not record open event: {}", ex.getClass().getSimpleName());
@@ -51,5 +62,21 @@ public class TrackingController {
                 .header(HttpHeaders.PRAGMA, "no-cache")
                 .header(HttpHeaders.EXPIRES, "0")
                 .body(TRANSPARENT_PIXEL);
+    }
+
+    static boolean isGmailWebPageRequest(String referer) {
+        if (referer == null || referer.isBlank()) {
+            return false;
+        }
+        try {
+            String host = URI.create(referer.trim()).getHost();
+            if (host == null) {
+                return false;
+            }
+            String normalized = host.toLowerCase(Locale.ROOT);
+            return normalized.equals("mail.google.com") || normalized.endsWith(".mail.google.com");
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 }
