@@ -21,7 +21,7 @@ public class CorsConfig implements WebMvcConfigurer {
     private final String[] allowedOriginPatterns;
 
     public CorsConfig(
-            @Value("${mailtracker.cors.allowed-origins:http://localhost:*,http://127.0.0.1:*}")
+            @Value("${mailtracker.cors.allowed-origins:http://localhost:*,http://127.0.0.1:*,chrome-extension://*}")
             String allowedOrigins) {
         this.allowedOriginPatterns = allowedOrigins.split("\\s*,\\s*");
     }
