@@ -1,20 +1,19 @@
 /* background.js — MV3 service worker.
  * Owns Gmail OAuth tokens and the Gmail API call. The popup never talks to
- * Google directly and never sees an access token.
+ * Google directly and never sees an access token. Also relays backend writes
+ * for the Gmail compose content script (avoids page CORS restrictions).
  */
 
 const GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const DEFAULT_CONFIG = {
-  apiBaseUrl: "http://localhost:8091",
-  dashboardUrl: "http://localhost:5500/dashboard.html"
+  apiBaseUrl: "https://mailtrackerapplication-production.up.railway.app"
 };
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const stored = await chrome.storage.local.get(["apiBaseUrl", "dashboardUrl"]);
-  const patch = {};
-  if (!stored.apiBaseUrl) patch.apiBaseUrl = DEFAULT_CONFIG.apiBaseUrl;
-  if (!stored.dashboardUrl) patch.dashboardUrl = DEFAULT_CONFIG.dashboardUrl;
-  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+  const stored = await chrome.storage.local.get(["apiBaseUrl"]);
+  if (!stored.apiBaseUrl) {
+    await chrome.storage.local.set({ apiBaseUrl: DEFAULT_CONFIG.apiBaseUrl });
+  }
 });
 
 /* ------------------------------------------------------------------ helpers */
@@ -46,16 +45,54 @@ function encodeHeader(value) {
   return "=?UTF-8?B?" + utf8Base64(value) + "?=";
 }
 
-function buildRawMessage({ to, subject, body }) {
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildHtmlBody(body, trackingPixelUrl) {
+  const paragraphs = escapeHtml(body).replace(/\r?\n/g, "<br>\r\n");
+  const pixel = trackingPixelUrl
+    ? '<img src="' + escapeHtml(trackingPixelUrl) +
+      '" width="1" height="1" alt="" style="width:1px;height:1px;border:0;opacity:0;">'
+    : "";
+  return (
+    "<!doctype html><html><head><meta charset=\"UTF-8\"></head><body>" +
+    "<div>" + paragraphs + "</div>" + pixel +
+    "</body></html>"
+  );
+}
+
+function buildRawMessage({ to, subject, body, trackingPixelUrl }) {
+  const safeTo = String(to || "").replace(/[\r\n]+/g, " ").trim();
+  const safeSubject = String(subject || "").replace(/[\r\n]+/g, " ").trim();
+  const boundary = "mt_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const html = buildHtmlBody(body, trackingPixelUrl);
+
   const mime = [
-    "To: " + to,
-    "Subject: " + encodeHeader(subject),
+    "To: " + safeTo,
+    "Subject: " + encodeHeader(safeSubject),
     "MIME-Version: 1.0",
+    'Content-Type: multipart/alternative; boundary="' + boundary + '"',
+    "",
+    "--" + boundary,
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
     "",
-    wrap76(utf8Base64(body))
+    wrap76(utf8Base64(body)),
+    "--" + boundary,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap76(utf8Base64(html)),
+    "--" + boundary + "--",
+    ""
   ].join("\r\n");
+
   return toBase64Url(new TextEncoder().encode(mime));
 }
 
@@ -69,6 +106,11 @@ async function getToken(interactive) {
       }
     });
   });
+}
+
+async function getApiBaseUrl() {
+  const stored = await chrome.storage.local.get(["apiBaseUrl"]);
+  return String(stored.apiBaseUrl || DEFAULT_CONFIG.apiBaseUrl).replace(/\/+$/, "");
 }
 
 /* ------------------------------------------------------------------ actions */
@@ -105,6 +147,28 @@ async function sendGmail(message) {
   return { ok: true, id: data && data.id ? data.id : null, threadId: data && data.threadId ? data.threadId : null };
 }
 
+async function recordEmail(payload) {
+  const baseUrl = await getApiBaseUrl();
+  try {
+    const response = await fetch(baseUrl + "/api/emails", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        error: (data && data.message) || "MailTracker backend error " + response.status
+      };
+    }
+    return { ok: true, email: data };
+  } catch (error) {
+    return { ok: false, error: error.message };
+  }
+}
+
 async function signOut() {
   try {
     const token = await getToken(false);
@@ -123,6 +187,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then(sendResponse)
       .catch((error) => sendResponse({ ok: false, code: "NETWORK", error: error.message }));
     return true; // async response
+  }
+
+  if (message.type === "RECORD_EMAIL") {
+    recordEmail(message.payload || {})
+      .then(sendResponse)
+      .catch((error) => sendResponse({ ok: false, error: error.message }));
+    return true;
   }
 
   if (message.type === "SIGN_OUT") {

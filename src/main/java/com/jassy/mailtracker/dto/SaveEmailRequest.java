@@ -28,6 +28,14 @@ public record SaveEmailRequest(
 
         @NotBlank(message = "body is required")
         @Size(max = 20000, message = "body must be at most 20000 characters")
-        String body
+        String body,
+
+        @Pattern(regexp = "^[A-Za-z0-9]{16,64}$",
+                message = "trackingId must be 16-64 alphanumeric characters")
+        String trackingId
 ) {
+
+    public SaveEmailRequest(String recipient, String subject, String body) {
+        this(recipient, subject, body, null);
+    }
 }

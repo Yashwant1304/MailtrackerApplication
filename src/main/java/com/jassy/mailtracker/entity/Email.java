@@ -24,6 +24,9 @@ public class Email {
 
     private String status;
 
+    @Column(unique = true, length = 64)
+    private String trackingId;
+
     public Email() {
     }
 
@@ -75,5 +78,13 @@ public class Email {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getTrackingId() {
+        return trackingId;
+    }
+
+    public void setTrackingId(String trackingId) {
+        this.trackingId = trackingId;
     }
 }

@@ -1,12 +1,17 @@
 /* popup.js — popup controller. Talks to the backend directly (host_permissions
- * cover localhost:8091) and delegates Gmail sending to background.js.
+ * cover the deployed backend and localhost) and delegates Gmail sending to
+ * background.js.
  */
 
-const DEFAULT_API = "http://localhost:8091";
+const DEFAULT_API = "https://mailtrackerapplication-production.up.railway.app";
+const KNOWN_HOST_PERMISSIONS = [
+  "https://mailtrackerapplication-production.up.railway.app/*",
+  "http://localhost:8091/*",
+  "http://127.0.0.1:8091/*"
+];
 
 const state = {
   apiBaseUrl: DEFAULT_API,
-  dashboardUrl: "http://localhost:5500/dashboard.html",
   emails: [],
   events: {},
   authOk: false,
@@ -15,16 +20,36 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+function dashboardUrl() {
+  return state.apiBaseUrl + "/dashboard.html";
+}
+
+function historyUrl() {
+  return state.apiBaseUrl + "/emails.html";
+}
+
+function applyLinks() {
+  $("dashboard-link").href = dashboardUrl();
+  $("history-link").href = historyUrl();
+}
+
 /* ------------------------------------------------------------------ config */
 
 async function loadConfig() {
-  const stored = await chrome.storage.local.get(["apiBaseUrl", "dashboardUrl"]);
+  const stored = await chrome.storage.local.get(["apiBaseUrl"]);
   state.apiBaseUrl = (stored.apiBaseUrl || DEFAULT_API).replace(/\/+$/, "");
-  state.dashboardUrl = stored.dashboardUrl || "http://localhost:5500/dashboard.html";
   $("base-url-label").textContent = state.apiBaseUrl;
   $("base-url-input").value = state.apiBaseUrl;
-  $("dashboard-link").href = state.dashboardUrl;
-  $("history-link").href = state.dashboardUrl.replace(/dashboard\.html.*$/, "emails.html");
+  applyLinks();
+}
+
+async function ensureHostPermission(value) {
+  const url = new URL(value);
+  const pattern = url.origin + "/*";
+  if (KNOWN_HOST_PERMISSIONS.includes(pattern)) return true;
+  const already = await chrome.permissions.contains({ origins: [pattern] }).catch(() => false);
+  if (already) return true;
+  return chrome.permissions.request({ origins: [pattern] }).catch(() => false);
 }
 
 async function saveConfig() {
@@ -33,9 +58,20 @@ async function saveConfig() {
     toast("Base URL must start with http:// or https://", "error");
     return;
   }
+  let permissionOk = false;
+  try {
+    permissionOk = await ensureHostPermission(value);
+  } catch (error) {
+    permissionOk = false;
+  }
+  if (!permissionOk) {
+    toast("Chrome permission for that backend URL was not granted", "error");
+    return;
+  }
   state.apiBaseUrl = value;
   await chrome.storage.local.set({ apiBaseUrl: value });
   $("base-url-label").textContent = value;
+  applyLinks();
   $("config-form").hidden = true;
   toast("Backend URL saved", "ok");
   await checkConnection();
@@ -123,7 +159,7 @@ function relative(iso) {
 
 function statusClass(status) {
   const s = String(status || "").toUpperCase();
-  if (s === "SENT") return "sent";
+  if (s === "SENT" || s === "RECORDED") return "sent";
   if (s === "FAILED" || s === "ERROR") return "failed";
   if (s === "PENDING") return "pending";
   return "";
@@ -132,6 +168,7 @@ function statusClass(status) {
 function statusLabel(status) {
   const s = String(status || "").toUpperCase();
   if (s === "SENT") return "Sent";
+  if (s === "RECORDED") return "Tracked";
   if (s === "FAILED") return "Failed";
   if (s === "PENDING") return "Pending";
   return status || "Unknown";
@@ -243,7 +280,7 @@ function renderEmails() {
         .filter((d) => !isNaN(d.getTime()))
         .sort((a, b) => a - b)[0];
       opens.textContent =
-        events.length + " open" + (events.length === 1 ? "" : "s") +
+        "Open detected · " + events.length + " open" + (events.length === 1 ? "" : "s") +
         (first ? " · first " + first.toLocaleDateString() : "");
       main.append(to, subject, opens);
     } else if (events === null) {
@@ -251,13 +288,18 @@ function renderEmails() {
       noTrack.className = "email-subject";
       noTrack.textContent = "Tracking history unavailable";
       main.append(to, subject, noTrack);
+    } else if (Array.isArray(events)) {
+      const notYet = document.createElement("div");
+      notYet.className = "email-subject";
+      notYet.textContent = "No open detected yet";
+      main.append(to, subject, notYet);
     } else {
       main.append(to, subject);
     }
 
     row.append(avatar, main, meta);
     row.addEventListener("click", () => {
-      chrome.tabs.create({ url: state.dashboardUrl.replace(/dashboard\.html.*$/, "emails.html") });
+      chrome.tabs.create({ url: historyUrl() });
     });
     list.appendChild(row);
   });
@@ -301,8 +343,17 @@ async function signOut() {
 
 function appendPlainNotice(body) {
   const notice =
-    "\n\n—\nThis email was sent with MailTracker. When open tracking is enabled, a small tracking image reports when the message is opened.";
+    "\n\n—\nThis email was sent with MailTracker. A small tracking image reports when the message is opened.";
   return body.trimEnd() + notice;
+}
+
+function newTrackingId() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID().replace(/-/g, "");
+  }
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 async function sendEmail(event) {
@@ -339,10 +390,19 @@ async function sendEmail(event) {
   status.className = "status";
   status.textContent = "Sending through Gmail…";
 
+  const trackingId = newTrackingId();
+  const trackingPixelUrl =
+    state.apiBaseUrl + "/api/track/open/" + encodeURIComponent(trackingId) + ".png";
+
   try {
     const result = await chrome.runtime.sendMessage({
       type: "SEND_GMAIL",
-      payload: { to, subject, body: appendPlainNotice(body) }
+      payload: {
+        to,
+        subject,
+        body: appendPlainNotice(body),
+        trackingPixelUrl
+      }
     });
 
     if (!result || !result.ok) {
@@ -362,10 +422,11 @@ async function sendEmail(event) {
     try {
       await api("/api/emails", {
         method: "POST",
-        body: { recipient: to, subject, body }
+        body: { recipient: to, subject, body, trackingId }
       });
       status.className = "status ok";
-      status.textContent = "Sent and recorded. Open tracking is not attached yet (Phase 6).";
+      status.textContent =
+        "Sent and tracked. \"Open detected\" will appear once the recipient loads the email.";
       toast("Email sent", "ok");
       $("compose").reset();
       await loadEmails();

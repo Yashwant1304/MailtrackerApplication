@@ -37,7 +37,35 @@ class EmailServiceTest {
         assertThat(saved.getStatus()).isEqualTo(EmailStatus.RECORDED.name());
         assertThat(saved.getStatus()).isNotEqualTo(EmailStatus.SENT.name());
         assertThat(saved.getSentAt()).isNotNull();
+        assertThat(saved.getTrackingId()).matches("[A-Za-z0-9]{32}");
         verify(emailRepository).save(any(Email.class));
+    }
+
+    @Test
+    void recordEmailKeepsClientTrackingId() {
+        String token = "abcdef1234567890";
+        when(emailRepository.findByTrackingId(token)).thenReturn(java.util.Optional.empty());
+
+        Email saved = emailService.recordEmail(
+                new SaveEmailRequest("recipient@example.com", "Subject", "Body", token));
+
+        assertThat(saved.getTrackingId()).isEqualTo(token);
+        verify(emailRepository).save(any(Email.class));
+    }
+
+    @Test
+    void recordEmailWithExistingTrackingIdReturnsExistingRecord() {
+        String token = "abcdef1234567890";
+        Email existing = new Email();
+        existing.setId(44L);
+        existing.setTrackingId(token);
+        when(emailRepository.findByTrackingId(token)).thenReturn(java.util.Optional.of(existing));
+
+        Email result = emailService.recordEmail(
+                new SaveEmailRequest("recipient@example.com", "Subject", "Body", token));
+
+        assertThat(result.getId()).isEqualTo(44L);
+        org.mockito.Mockito.verify(emailRepository, org.mockito.Mockito.never()).save(any(Email.class));
     }
 
     @Test

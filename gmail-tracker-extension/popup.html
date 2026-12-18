@@ -52,7 +52,7 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <circle cx="12" cy="12" r="9"/><path d="M12 8h.01M12 11v5"/>
           </svg>
-          <span>Open tracking is not active yet: the backend tracking API is still missing.</span>
+          <span>Open tracking is active. Emails sent from Gmail's compose window or from this form include a tiny tracking image. Use a public HTTPS backend URL so recipients can load it.</span>
         </div>
 
         <button class="btn primary" id="send-btn" type="submit">
@@ -84,7 +84,7 @@
       </div>
       <div class="mono small" id="base-url-label">—</div>
       <div class="config-form" id="config-form" hidden>
-        <input id="base-url-input" type="url" class="input" placeholder="http://localhost:8091" spellcheck="false">
+        <input id="base-url-input" type="url" class="input" placeholder="https://mailtrackerapplication-production.up.railway.app" spellcheck="false">
         <button class="btn small" id="save-config" type="button">Save</button>
       </div>
     </section>

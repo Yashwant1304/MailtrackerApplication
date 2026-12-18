@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 public class EmailService {
@@ -23,8 +24,18 @@ public class EmailService {
      * backend sending it. Status is RECORDED, never SENT.
      */
     public Email recordEmail(SaveEmailRequest request) {
-        return saveEmail(buildEmail(request.recipient().trim(), request.subject().trim(), request.body()),
-                EmailStatus.RECORDED);
+        String requestedTrackingId = normalizeTrackingId(request.trackingId());
+        if (requestedTrackingId != null) {
+            // Clients generate the tracking token before sending so it can be
+            // embedded in the message. Re-posting the same token is idempotent.
+            Email existing = emailRepository.findByTrackingId(requestedTrackingId).orElse(null);
+            if (existing != null) {
+                return existing;
+            }
+        }
+        Email email = buildEmail(request.recipient().trim(), request.subject().trim(), request.body());
+        email.setTrackingId(requestedTrackingId != null ? requestedTrackingId : generateTrackingId());
+        return saveEmail(email, EmailStatus.RECORDED);
     }
 
     /** Persists a message accepted by the configured SMTP/Brevo provider. */
@@ -53,7 +64,28 @@ public class EmailService {
         email.setId(null);
         email.setSentAt(LocalDateTime.now());
         email.setStatus(status.name());
+        String trackingId = normalizeTrackingId(email.getTrackingId());
+        if (trackingId == null) {
+            trackingId = generateTrackingId();
+        }
+        email.setTrackingId(trackingId);
         return emailRepository.save(email);
+    }
+
+    private static String normalizeTrackingId(String trackingId) {
+        if (trackingId == null) {
+            return null;
+        }
+        String trimmed = trackingId.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String generateTrackingId() {
+        String candidate = UUID.randomUUID().toString().replace("-", "");
+        while (emailRepository.findByTrackingId(candidate).isPresent()) {
+            candidate = UUID.randomUUID().toString().replace("-", "");
+        }
+        return candidate;
     }
 
     // Get all emails

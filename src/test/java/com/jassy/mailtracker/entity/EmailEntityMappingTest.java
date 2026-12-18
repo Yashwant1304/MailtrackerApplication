@@ -18,5 +18,10 @@ class EmailEntityMappingTest {
         Field body = Email.class.getDeclaredField("body");
         Column bodyColumn = body.getAnnotation(Column.class);
         assertThat(bodyColumn.columnDefinition()).isEqualTo("MEDIUMTEXT");
+
+        Field trackingId = Email.class.getDeclaredField("trackingId");
+        Column trackingIdColumn = trackingId.getAnnotation(Column.class);
+        assertThat(trackingIdColumn.length()).isEqualTo(64);
+        assertThat(trackingIdColumn.unique()).isTrue();
     }
 }

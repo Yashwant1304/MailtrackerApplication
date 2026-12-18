@@ -7,6 +7,7 @@
 
   var state = {
     emails: [],
+    events: {},
     query: "",
     status: "",
     sort: "newest",
@@ -31,18 +32,24 @@
   }
 
   function eventsFor(email) {
-    if (!MT.demo) return null;
-    var list = MT.demoData.events[email.id];
-    return Array.isArray(list) ? list : [];
+    if (MT.demo) {
+      var list = MT.demoData.events[email.id];
+      return Array.isArray(list) ? list : [];
+    }
+    if (!Object.prototype.hasOwnProperty.call(state.events, email.id)) return undefined;
+    return state.events[email.id];
   }
 
   function trackingCell(email) {
     var events = eventsFor(email);
+    if (events === undefined) {
+      return '<span class="badge is-muted no-dot">Checking…</span>';
+    }
     if (events === null) {
-      return '<span class="badge is-muted no-dot" title="Tracking APIs are not implemented yet">Not tracked</span>';
+      return '<span class="badge is-muted no-dot" title="Tracking events could not be loaded">Tracking history unavailable</span>';
     }
     if (events.length === 0) {
-      return '<span class="badge is-muted no-dot" title="No open event recorded">No open detected</span>';
+      return '<span class="badge is-muted no-dot" title="No open event recorded yet">No open detected</span>';
     }
     return (
       '<span class="badge is-opened" title="' + events.length + " open event(s)\">Open detected · " + events.length + "</span>"
@@ -254,6 +261,7 @@
       return;
     }
 
+
     var eventsPromise = MT.api
       .getEmailEvents(id)
       .then(function (data) {
@@ -292,9 +300,31 @@
     return request
       .then(function (emails) {
         state.emails = emails || [];
+        state.events = {};
         state.loading = false;
         renderTable();
         MT.setConnection(MT.demo ? "warn" : "ok", MT.demo ? "Sample data" : "Connected");
+        if (!MT.demo && state.emails.length) {
+          var current = state.emails;
+          Promise.all(
+            current.map(function (email) {
+              return MT.api
+                .getEmailEvents(email.id)
+                .then(function (data) {
+                  return [email.id, Array.isArray(data) ? data : []];
+                })
+                .catch(function () {
+                  return [email.id, null];
+                });
+            })
+          ).then(function (pairs) {
+            if (state.emails !== current) return;
+            pairs.forEach(function (pair) {
+              state.events[pair[0]] = pair[1];
+            });
+            renderTable();
+          });
+        }
       })
       .catch(function (error) {
         state.loading = false;
