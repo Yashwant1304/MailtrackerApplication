@@ -40,19 +40,25 @@ public class EmailSendingService {
     private static final Logger log = LoggerFactory.getLogger(EmailSendingService.class);
 
     private final JavaMailSender mailSender;
+    private final BrevoEmailSender brevoEmailSender;
     private final EmailService emailService;
+    private final String provider;
     private final String username;
     private final String password;
     private final String fromAddress;
 
     public EmailSendingService(
             JavaMailSender mailSender,
+            BrevoEmailSender brevoEmailSender,
             EmailService emailService,
+            @Value("${mailtracker.mail.provider:smtp}") String provider,
             @Value("${spring.mail.username:}") String username,
             @Value("${spring.mail.password:}") String password,
             @Value("${mailtracker.mail.from:${spring.mail.username:}}") String fromAddress) {
         this.mailSender = mailSender;
+        this.brevoEmailSender = brevoEmailSender;
         this.emailService = emailService;
+        this.provider = provider == null ? "smtp" : provider.trim();
         this.username = username;
         this.password = password;
         this.fromAddress = fromAddress;
@@ -66,13 +72,16 @@ public class EmailSendingService {
      * @throws EmailPersistenceException   when SMTP accepted it but saving failed
      */
     public Email sendAndSave(SendEmailRequest request) {
-        requireConfigured();
-
         String recipient = request.recipient().trim();
         String subject = request.subject().trim();
         String body = request.body();
 
-        submitToSmtp(recipient, subject, body);
+        if (usesBrevo()) {
+            brevoEmailSender.send(recipient, subject, body);
+        } else {
+            requireConfigured();
+            submitToSmtp(recipient, subject, body);
+        }
 
         Email email = new Email();
         email.setRecipient(recipient);
@@ -83,9 +92,13 @@ public class EmailSendingService {
             // Existing behaviour: sets sentAt = now() and status = "SENT".
             return emailService.saveEmail(email);
         } catch (DataAccessException ex) {
-            log.error("SMTP accepted the message but persisting the email record failed");
+            log.error("Email provider accepted the message but persisting the email record failed");
             throw new EmailPersistenceException(ex);
         }
+    }
+
+    private boolean usesBrevo() {
+        return "brevo".equalsIgnoreCase(provider);
     }
 
     private void requireConfigured() {

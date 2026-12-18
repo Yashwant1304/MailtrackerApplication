@@ -8,4 +8,8 @@ public class EmailNotConfiguredException extends RuntimeException {
     public EmailNotConfiguredException() {
         super("Email sending is not configured. Set MAIL_USERNAME and MAIL_PASSWORD (Gmail app password).");
     }
+
+    public EmailNotConfiguredException(String message) {
+        super(message);
+    }
 }

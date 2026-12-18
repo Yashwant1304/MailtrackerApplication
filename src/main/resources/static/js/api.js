@@ -7,8 +7,7 @@
 
   var MT = (window.MT = window.MT || {});
 
-  var DEFAULT_BASE_URL = (window.MAILTRACKER_CONFIG && window.MAILTRACKER_CONFIG.apiBaseUrl) || "http://localhost:8091";
-  var STORAGE_KEY = "mt.apiBaseUrl";
+  var DEFAULT_BASE_URL = (window.MAILTRACKER_CONFIG && window.MAILTRACKER_CONFIG.apiBaseUrl) || "https://mailtrackerapplication-production.up.railway.app";  var STORAGE_KEY = "mt.apiBaseUrl";
   var DEFAULT_TIMEOUT = 12000;
 
   function normalizeBase(url) {

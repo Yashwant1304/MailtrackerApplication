@@ -22,6 +22,15 @@ public class EmailSendException extends RuntimeException {
         return new EmailSendException("The SMTP server did not accept the message.", false);
     }
 
+    public static EmailSendException providerAuthentication() {
+        return new EmailSendException(
+                "Email provider authentication failed. Verify BREVO_API_KEY and MAIL_FROM.", true);
+    }
+
+    public static EmailSendException providerRejected() {
+        return new EmailSendException("The email provider did not accept the message.", false);
+    }
+
     public boolean isAuthenticationFailure() {
         return authenticationFailure;
     }
